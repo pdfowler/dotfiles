@@ -1,4 +1,5 @@
 {
+  "terminal.integrated.fontFamily": "MesloLGS NF",
   "files.exclude": {
     "~/[^.]*": true,
     "~/.*": false,

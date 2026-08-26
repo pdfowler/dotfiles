@@ -6,6 +6,7 @@
     }
   ],
   "settings": {
+    "terminal.integrated.fontFamily": "MesloLGS NF",
     "files.exclude": {
       "HOME_CONFIG/.DS_Store": true,
       "HOME_CONFIG/.Trash": true,

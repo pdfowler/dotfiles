@@ -37,6 +37,7 @@ setup_system_auto() {
     
     # gt is intentionally local-source only; do not install charcoal through Homebrew.
     block_gt_homebrew_install
+
     
     # Install Powerlevel10k theme for zsh (used by config/shell/zshrc)
     install_powerlevel10k
@@ -78,17 +79,65 @@ install_powerlevel10k() {
     local p10k_dir="$zsh_custom/themes/powerlevel10k"
     if [[ -d "$p10k_dir/.git" ]]; then
         echo -e "${GREEN}✓ Powerlevel10k is already installed${NC}"
-        return 0
-    fi
-    if [[ ! -d "$zsh_custom" ]]; then
-        echo -e "${YELLOW}⚠ Oh-My-Zsh custom dir not found ($zsh_custom). Install Oh-My-Zsh first, then re-run installer.${NC}"
-        return 0
-    fi
-    if git clone --depth=1 https://github.com/romkatv/powerlevel10k.git "$p10k_dir" 2>/dev/null; then
-        echo -e "${GREEN}✓ Powerlevel10k installed${NC}"
     else
-        echo -e "${YELLOW}⚠ Powerlevel10k clone failed. Install manually: git clone --depth=1 https://github.com/romkatv/powerlevel10k.git $p10k_dir${NC}"
+        if [[ ! -d "$zsh_custom" ]]; then
+            echo -e "${YELLOW}⚠ Oh-My-Zsh custom dir not found ($zsh_custom). Install Oh-My-Zsh first, then re-run installer.${NC}"
+            return 0
+        fi
+        if git clone --depth=1 https://github.com/romkatv/powerlevel10k.git "$p10k_dir" 2>/dev/null; then
+            echo -e "${GREEN}✓ Powerlevel10k installed${NC}"
+        else
+            echo -e "${YELLOW}⚠ Powerlevel10k clone failed. Install manually: git clone --depth=1 https://github.com/romkatv/powerlevel10k.git $p10k_dir${NC}"
+        fi
     fi
+    install_p10k_fonts
+}
+
+# MesloLGS NF fonts for Powerlevel10k (portable: macOS + Linux)
+# Downloads from romkatv/powerlevel10k-media; user-level install, no sudo
+install_p10k_fonts() {
+    echo -e "${BLUE}Installing MesloLGS NF fonts for Powerlevel10k...${NC}"
+    local base_url="https://github.com/romkatv/powerlevel10k-media/raw/master"
+    local fonts=("MesloLGS%20NF%20Regular.ttf" "MesloLGS%20NF%20Bold.ttf" "MesloLGS%20NF%20Italic.ttf" "MesloLGS%20NF%20Bold%20Italic.ttf")
+    local font_dir
+
+    if [[ "$OSTYPE" == "darwin"* ]]; then
+        font_dir="$HOME/Library/Fonts"
+    else
+        font_dir="$HOME/.local/share/fonts/MesloLGS-NF"
+    fi
+
+    mkdir -p "$font_dir"
+    local existing=0
+    for f in "${fonts[@]}"; do
+        [[ -f "$font_dir/${f//%20/ }" ]] && existing=$((existing + 1))
+    done
+    if [[ $existing -eq 4 ]]; then
+        echo -e "${GREEN}✓ MesloLGS NF fonts already installed${NC}"
+        return 0
+    fi
+
+    if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+        echo -e "${YELLOW}⚠ curl/wget not found. Install fonts manually: ${base_url}${NC}"
+        return 1
+    fi
+
+    for f in "${fonts[@]}"; do
+        local out="$font_dir/${f//%20/ }"
+        if [[ -f "$out" ]]; then
+            continue
+        fi
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsSL "$base_url/$f" -o "$out" 2>/dev/null || { echo -e "${YELLOW}⚠ Failed to download $f${NC}"; rm -f "$out"; }
+        else
+            wget -q "$base_url/$f" -O "$out" 2>/dev/null || { echo -e "${YELLOW}⚠ Failed to download $f${NC}"; rm -f "$out"; }
+        fi
+    done
+
+    if [[ "$OSTYPE" != "darwin"* ]] && command -v fc-cache >/dev/null 2>&1; then
+        fc-cache -fv >/dev/null 2>&1 && echo -e "${GREEN}✓ Font cache updated${NC}"
+    fi
+    echo -e "${GREEN}✓ MesloLGS NF fonts installed. Restart terminal or set font to 'MesloLGS NF' in your terminal preferences.${NC}"
 }
 
 # GT (Charcoal/Graphite CLI) is local-source only.
@@ -838,6 +887,7 @@ reload_completions() {
 
 # Convenience aliases for software management
 alias git-sweep-install='install_git_sweep'
+alias p10k-fonts-install='install_p10k_fonts'
 alias mongodb-tools-install='install_mongodb_tools'
 alias mongodb-tools-upgrade='upgrade_mongodb_tools'
 alias mongodb-tools-check='check_upgrade_mongodb_tools'
