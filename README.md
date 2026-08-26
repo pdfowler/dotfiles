@@ -76,6 +76,10 @@ chmod +x install.sh
 source ~/.zshrc
 ```
 
+## 🐚 Mosh (VPN-first)
+
+This setup installs `mosh` as part of the automated tooling bootstrap. For a VPN-only Moshi/Mosh walkthrough, see `MOSH_SETUP.md`.
+
 ## ✨ Features
 
 ### **Shell Loading Strategy**

@@ -38,6 +38,8 @@ setup_system_auto() {
     # gt is intentionally local-source only; do not install charcoal through Homebrew.
     block_gt_homebrew_install
 
+    # Install mosh (resilient SSH-like terminal over UDP; best used over VPN)
+    install_mosh
     
     # Install Powerlevel10k theme for zsh (used by config/shell/zshrc)
     install_powerlevel10k
@@ -54,6 +56,29 @@ setup_system_auto() {
     setup_python_environment_auto
     
     echo -e "${GREEN}✅ Complete system setup finished!${NC}"
+}
+
+# Mosh (Mobile Shell) - resilient remote terminal over UDP (bootstrap via SSH)
+# Recommended usage: over a VPN (e.g., Tailscale/WireGuard) to avoid exposing UDP port ranges publicly.
+install_mosh() {
+    echo -e "${BLUE}Installing mosh (mobile shell)...${NC}"
+
+    if check_installed mosh; then
+        echo -e "${GREEN}✓ mosh is already installed${NC}"
+        return 0
+    fi
+
+    if check_installed brew; then
+        if brew install mosh; then
+            echo -e "${GREEN}✓ mosh installed${NC}"
+            return 0
+        fi
+        echo -e "${RED}❌ mosh install failed via Homebrew. Try: brew install mosh${NC}"
+        return 1
+    fi
+
+    echo -e "${YELLOW}⚠ Homebrew not found; skipping mosh install. Install mosh with your OS package manager.${NC}"
+    return 0
 }
 
 # Oh-My-Zsh - framework for zsh (needed for Powerlevel10k and plugins)
