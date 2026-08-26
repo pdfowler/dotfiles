@@ -4,6 +4,7 @@
 # This script creates symlinks from your home directory to your dotfiles repo
 
 set -e
+set -o pipefail
 
 # Colors for output
 RED='\033[0;31m'
@@ -15,6 +16,31 @@ NC='\033[0m' # No Color
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo -e "${GREEN}Setting up dotfiles from: ${DOTFILES_DIR}${NC}"
+
+# Non-fatal error collection
+INSTALL_ERRORS=()
+record_error() {
+    local message="$1"
+    INSTALL_ERRORS+=("$message")
+    echo -e "${RED}❌ ${message}${NC}"
+}
+
+print_error_summary() {
+    if [[ ${#INSTALL_ERRORS[@]} -eq 0 ]]; then
+        return 0
+    fi
+
+    echo ""
+    echo -e "${RED}⚠ Completed with ${#INSTALL_ERRORS[@]} issue(s):${NC}"
+    local i=1
+    for err in "${INSTALL_ERRORS[@]}"; do
+        echo -e "${RED}  ${i}. ${err}${NC}"
+        i=$((i + 1))
+    done
+    echo ""
+    echo -e "${YELLOW}💡 Fix the issues above and re-run: ${DOTFILES_DIR}/install.sh${NC}"
+    return 0
+}
 
 # Create necessary directories
 echo -e "${YELLOW}Creating directories...${NC}"
@@ -41,6 +67,8 @@ create_symlink() {
 
 install_packages() {
     echo -e "${YELLOW}Installing packages...${NC}"
+    local log_dir="$DOTFILES_DIR/logs"
+    mkdir -p "$log_dir"
     local has_cursor_cli=""
     if command -v cursor-agent >/dev/null 2>&1; then
         has_cursor_cli="$(which cursor-agent)"
@@ -48,10 +76,18 @@ install_packages() {
 
     if [[ ! $has_cursor_cli ]]; then
         echo -e "${YELLOW}Installing cursor-agent...${NC}"
-        curl https://cursor.com/install -fsS | bash > /dev/null 2>&1
+        local cursor_install_log="$log_dir/cursor-agent-install.log"
+        if ! curl https://cursor.com/install -fsS | bash >"$cursor_install_log" 2>&1; then
+            record_error "cursor-agent install failed (see $cursor_install_log)"
+            tail -n 60 "$cursor_install_log" || true
+        fi
     else 
         echo -e "${YELLOW}Updating cursor-agent...${NC}"
-        cursor-agent update > /dev/null 2>&1
+        local cursor_update_log="$log_dir/cursor-agent-update.log"
+        if ! cursor-agent update >"$cursor_update_log" 2>&1; then
+            record_error "cursor-agent update failed (see $cursor_update_log)"
+            tail -n 60 "$cursor_update_log" || true
+        fi
     fi
 
     # Set up global virtual environment first (avoids PEP 668 / externally-managed system Python)
@@ -79,13 +115,19 @@ install_packages() {
     if [[ -f "$DOTFILES_DIR/config/shell/software.sh" ]]; then
         # Source the software functions
         source "$DOTFILES_DIR/config/shell/software.sh"
-        setup_system_auto
-        echo -e "${GREEN}✓ Development tools and system configuration complete${NC}"
+        if setup_system_auto; then
+            echo -e "${GREEN}✓ Development tools and system configuration complete${NC}"
+        else
+            record_error "Development tools setup failed (see output above)"
+        fi
         
         # Setup shell completions
         echo -e "${YELLOW}Setting up shell completions...${NC}"
-        setup_completions
-        echo -e "${GREEN}✓ Shell completions setup complete${NC}"
+        if setup_completions; then
+            echo -e "${GREEN}✓ Shell completions setup complete${NC}"
+        else
+            record_error "Shell completions setup failed (see output above)"
+        fi
     else
         echo -e "${YELLOW}Warning: software.sh not found, skipping development tools setup${NC}"
     fi
@@ -169,4 +211,11 @@ echo -e "${YELLOW}🔧 Git Branch Cleanup:${NC}"
 echo "  • Use 'git prune-local' to delete branches with merged PRs"
 echo "  • Use 'git prune-local --list' to preview what would be deleted"
 echo "  • Use 'git prune-local --closed' to include closed PRs"
-echo "  • Use 'git prune-local --closed --list' to preview all" 
+echo "  • Use 'git prune-local --closed --list' to preview all"
+
+print_error_summary
+
+# Exit non-zero if there were issues (but only after completing all steps)
+if [[ ${#INSTALL_ERRORS[@]} -gt 0 ]]; then
+    exit 1
+fi
