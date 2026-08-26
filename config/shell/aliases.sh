@@ -144,6 +144,21 @@ custom_cd() {
   # fi
 }
 
+# ~/.zshrc
+# function custom_codex() {
+#     local dir="$PWD"
+#     local home="$HOME/.codex"
+#     while [[ "$dir" != "/" ]]; do
+#         if [[ -d "$dir/.codex/skills" ]]; then
+#         home="$dir/.codex"
+#         break
+#         fi
+#         dir="${dir:h}"
+#     done
+#     # Use `command` to bypass the alias/function and invoke the real codex binary.
+#     CODEX_HOME="$home" command codex "$@"
+# }
+
 # Find and kill process by name
 killall_grep() {
     ps aux | grep "$1" | grep -v grep | awk '{print $2}' | xargs kill -9
@@ -177,6 +192,16 @@ test_cd() {
 
 # Alias to use the custom cd function
 alias cd='custom_cd'
+# alias codex='custom_codex'
+
+# Local Codex via Ollama / OSS provider
+alias codex-local='codex --oss --local-provider ollama -m qwen3-coder:30b'
+alias codex-local-next='codex --oss --local-provider ollama -m qwen3-coder-next'
+alias codex-local-fast='codex --oss --local-provider ollama -m deepseek-coder-v2:16b'
+alias codex-strong='codex -m gpt-5.5'
+alias codex-local-exec='codex exec --oss --local-provider ollama -m qwen3-coder:30b'
+alias codex-fast-exec='codex exec --oss --local-provider ollama -m deepseek-coder-v2:16b'
+
 # Fix NVM PATH issues
 fix_nvm_path() {
     echo "Fixing NVM PATH issues..."
