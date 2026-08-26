@@ -177,7 +177,6 @@ test_cd() {
 
 # Alias to use the custom cd function
 alias cd='custom_cd'
-
 # Fix NVM PATH issues
 fix_nvm_path() {
     echo "Fixing NVM PATH issues..."
@@ -506,36 +505,34 @@ alias cleanup-branches-dry='$HOME/.config/shell/cleanup-merged-branches.sh --dry
 alias cleanup-branches-closed='$HOME/.config/shell/cleanup-merged-branches.sh --closed'
 alias cleanup-branches-all='$HOME/.config/shell/cleanup-merged-branches.sh --closed --list'
 
+# Block Homebrew from installing gt/charcoal in interactive shells. This keeps the
+# gt wrapper local-source only while preserving normal brew usage.
+brew() {
+    if [[ "$1" == "install" ]]; then
+        local package
+        for package in "${@:2}"; do
+            case "$package" in
+                gt|charcoal|graphite|graphite-cli|danerwilliams/tap/charcoal)
+                    echo "brew: refusing to install $package; gt is managed from local source only" >&2
+                    return 1
+                    ;;
+            esac
+        done
+    fi
+    command brew "$@"
+}
+
 # GT (Graphite/Charcoal CLI) Source Routing
-# GT_SOURCE unset or "CHARCOAL" = use brew-installed gt. GT_SOURCE = path = use that local repo.
+# GT_SOURCE unset, LOCAL, or CHARCOAL = use local charcoal. GT_SOURCE = path = use that local repo.
 
 # Echo the local charcoal repo dir if GT_SOURCE is set to a path (or legacy "LOCAL"); else nothing.
 _gt_local_dir() {
     local s="${GT_SOURCE:-}"
-    [[ -z "$s" || "$s" == "CHARCOAL" ]] && return
-    if [[ "$s" == "LOCAL" ]]; then
-        echo "$HOME/Development/charcoal"
+    if [[ -z "$s" || "$s" == "CHARCOAL" || "$s" == "LOCAL" ]]; then
+        echo "${LOCAL_GT_SOURCE:-$HOME/Development/charcoal}"
     elif [[ "$s" == */* || "$s" == ~* ]]; then
         echo "${s/#\~/$HOME}"
     fi
-}
-
-# Run installed gt (PATH or Homebrew). Used when GT_SOURCE is default or when local path fails.
-_gt_run_installed() {
-    local brew_gt
-    brew_gt="$(brew --prefix 2>/dev/null)/bin/gt"
-    if [[ -n "$(brew --prefix 2>/dev/null)" && -x "$brew_gt" ]]; then
-        "$brew_gt" "$@"
-        return
-    fi
-    local gt_exe
-    gt_exe=$(whence -p gt 2>/dev/null) || gt_exe=$(type -P gt 2>/dev/null)
-    if [[ -n "$gt_exe" && -x "$gt_exe" ]]; then
-        "$gt_exe" "$@"
-        return
-    fi
-    echo "gt: command not found. Install charcoal fork with: brew install danerwilliams/tap/charcoal" >&2
-    return 127
 }
 
 _gt_get_local_binary() {
@@ -583,9 +580,8 @@ _gt_build_local() {
 
 # Diagnostic: which gt is used and how to switch (gt which).
 _gt_which() {
-    local dir brew_gt path_gt
+    local dir path_gt
     dir=$(_gt_local_dir)
-    brew_gt="$(brew --prefix 2>/dev/null)/bin/gt"
     path_gt=$(whence -p gt 2>/dev/null) || path_gt=$(type -P gt 2>/dev/null)
 
     echo "gt which — configuration and diagnostics"
@@ -594,44 +590,38 @@ _gt_which() {
     echo "GT_SOURCE: ${GT_SOURCE:-(unset)}"
     echo ""
 
-    if [[ -n "$dir" ]]; then
-        echo "Mode: local path (GT_SOURCE is set to a path or LOCAL)"
-        echo "  Resolved dir: $dir"
-        if [[ -d "$dir" ]]; then
-            echo "  Dir exists: yes"
-            if _gt_check_local; then
-                echo "  Built: yes"
-                echo "  Binary: $dir/apps/cli/dist/src/index.js"
-            else
-                echo "  Built: no (run gt to trigger build, or: cd $dir && yarn install && cd apps/cli && yarn build)"
-            fi
+    echo "Mode: local source only"
+    echo "  Resolved dir: $dir"
+    if [[ -d "$dir" ]]; then
+        echo "  Dir exists: yes"
+        if _gt_check_local; then
+            echo "  Built: yes"
+            echo "  Binary: $dir/apps/cli/dist/src/index.js"
         else
-            echo "  Dir exists: no"
+            echo "  Built: no (run gt to trigger build, or: cd $dir && yarn install && cd apps/cli && yarn build)"
         fi
     else
-        echo "Mode: brew / default (GT_SOURCE unset or CHARCOAL)"
-        if [[ -x "$brew_gt" ]]; then
-            echo "  Brew gt: $brew_gt (used when no local path)"
-        else
-            echo "  Brew gt: not found at $brew_gt"
-        fi
-        if [[ -n "$path_gt" && -x "$path_gt" ]]; then
-            echo "  PATH gt: $path_gt"
-        else
-            echo "  PATH gt: (none)"
-        fi
+        echo "  Dir exists: no"
+    fi
+    echo ""
+    echo "Homebrew gt:"
+    echo "  Install blocked by shell brew() wrapper for gt/charcoal packages"
+    if [[ -n "$path_gt" && -x "$path_gt" ]]; then
+        echo "  PATH gt ignored: $path_gt"
+    else
+        echo "  PATH gt: (none)"
     fi
 
     echo ""
     echo "To use different versions:"
-    echo "  Use brew-installed gt (default):  unset GT_SOURCE   (or: export GT_SOURCE=CHARCOAL)"
-    echo "  Use local charcoal repo:         export GT_SOURCE=\$HOME/Dev/charcoal"
-    echo "  Legacy (default local path):      export GT_SOURCE=LOCAL   (# \$HOME/Development/charcoal)"
+    echo "  Use default local repo:           unset GT_SOURCE   (# ${LOCAL_GT_SOURCE:-$HOME/Development/charcoal})"
+    echo "  Use another local charcoal repo:  export GT_SOURCE=\$HOME/Dev/charcoal"
+    echo "  Override default local repo:      export LOCAL_GT_SOURCE=\$HOME/Dev/charcoal"
     echo ""
     echo "Set GT_SOURCE in ~/.config/shell/private.sh for persistence (machine-specific)."
 }
 
-# gt: use brew-installed charcoal by default; if GT_SOURCE is a path, use that local repo (build if needed).
+# gt: use local charcoal source, building it if needed.
 gt() {
     if [[ "$1" == "which" ]]; then
         _gt_which
@@ -662,13 +652,11 @@ gt() {
                 return
             fi
         fi
-        # Only show fallback message once per session (no spam when using brew gt by choice)
-        if [[ -z "${_GT_FALLBACK_SHOWN:-}" ]]; then
-            echo "Warning: Local charcoal at $dir not available (need yarn in PATH, then: cd $dir && yarn install && cd apps/cli && yarn build). Using brew gt." >&2
-            _GT_FALLBACK_SHOWN=1
-        fi
+        echo "gt: local charcoal unavailable at $dir (need yarn in PATH, then: cd $dir && yarn install && cd apps/cli && yarn build)" >&2
+        return 127
     fi
-    _gt_run_installed "$@"
+    echo "gt: no local charcoal source configured; set GT_SOURCE or LOCAL_GT_SOURCE" >&2
+    return 127
 }
 
 # Network diagnostics
@@ -697,4 +685,3 @@ network-diagnostics() {
 }
 alias network-check='network-diagnostics'
 alias check-dean='network-diagnostics dean 192.168.13.105'
-

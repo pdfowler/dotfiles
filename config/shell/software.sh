@@ -35,8 +35,8 @@ setup_system_auto() {
     # Install git-sweep
     install_git_sweep
     
-    # Install gt (charcoal fork of Graphite CLI) so gt command works when not using LOCAL
-    install_gt_charcoal
+    # gt is intentionally local-source only; do not install charcoal through Homebrew.
+    block_gt_homebrew_install
     
     # Install Powerlevel10k theme for zsh (used by config/shell/zshrc)
     install_powerlevel10k
@@ -91,26 +91,9 @@ install_powerlevel10k() {
     fi
 }
 
-# GT (Charcoal/Graphite CLI) - install charcoal fork by default so gt works when not using LOCAL
-# Check for the real binary (brew or PATH), not our gt() function, so we always install if missing.
-install_gt_charcoal() {
-    echo -e "${BLUE}Installing gt (charcoal fork of Graphite CLI)...${NC}"
-    if ! command -v brew >/dev/null 2>&1; then
-        echo -e "${YELLOW}⚠ Homebrew not found; skip install. Install gt later: brew install danerwilliams/tap/charcoal${NC}"
-        return 0
-    fi
-    local brew_gt
-    brew_gt="$(brew --prefix 2>/dev/null)/bin/gt"
-    if [[ -x "$brew_gt" ]]; then
-        echo -e "${GREEN}✓ gt (charcoal) is already installed${NC}"
-        return 0
-    fi
-    # Charcoal = open-source fork of Graphite CLI (binary is gt)
-    if brew install danerwilliams/tap/charcoal; then
-        echo -e "${GREEN}✓ gt (charcoal) installed${NC}"
-    else
-        echo -e "${YELLOW}⚠ gt install failed. Install manually: brew install danerwilliams/tap/charcoal${NC}"
-    fi
+# GT (Charcoal/Graphite CLI) is local-source only.
+block_gt_homebrew_install() {
+    echo -e "${YELLOW}⚠ Skipping Homebrew gt/charcoal install; use GT_SOURCE or LOCAL_GT_SOURCE instead.${NC}"
 }
 
 # Git-sweep Management
