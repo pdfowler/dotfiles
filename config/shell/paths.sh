@@ -78,6 +78,24 @@ if [[ -d "$HOME/.local/bin" ]]; then
     export PATH="$HOME/.local/bin:$PATH"
 fi
 
+# pnpm global binary path
+# Keep this in shared shell config so dotfiles install stays reproducible.
+if [[ -z "${PNPM_HOME:-}" ]]; then
+    if [[ "$OSTYPE" == "darwin"* ]]; then
+        export PNPM_HOME="$HOME/Library/pnpm"
+    else
+        export PNPM_HOME="$HOME/.local/share/pnpm"
+    fi
+fi
+
+if [[ -n "${PNPM_HOME:-}" ]]; then
+    [[ -d "$PNPM_HOME" ]] || mkdir -p "$PNPM_HOME"
+    case ":$PATH:" in
+        *":$PNPM_HOME:"*) ;;
+        *) export PATH="$PNPM_HOME:$PATH" ;;
+    esac
+fi
+
 # Node.js and NVM setup (following Shiftsmart best practices)
 # Only load NVM if core utilities are available and NVM is properly installed
 if is_interactive_shell && [[ -d "$HOME/.nvm" ]] && [[ -f "$HOME/.nvm/nvm.sh" ]]; then

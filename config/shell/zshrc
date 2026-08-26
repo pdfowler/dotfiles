@@ -85,3 +85,5 @@ bindkey '^[[1;5D' backward-word
 
 # Machine-specific config (not in repo): OrbStack, local overrides, etc.
 [[ -f ~/.config/shell/local.sh ]] && source ~/.config/shell/local.sh
+
+# pnpm config is managed in ~/.config/shell/paths.sh
