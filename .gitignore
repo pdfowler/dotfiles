@@ -7,3 +7,5 @@ config/shell/local.sh
 # Files are stored in $(brew --prefix)/etc/bash_completion.d/
 .env
 .codex
+# Cursor local state/plans (tracked plans live under specs/)
+.cursor/
