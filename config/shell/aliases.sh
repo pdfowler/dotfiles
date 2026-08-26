@@ -329,6 +329,21 @@ check_brew_node_conflict() {
 # Global Python Virtual Environment Management
 # These functions help manage a global virtual environment for tools like uv/uvx
 
+# Configure Python/cURL TLS certificate environment variables from certifi.
+configure_python_cert_env() {
+    local cert_path=""
+    cert_path="$(python -c 'import certifi; print(certifi.where())' 2>/dev/null || true)"
+
+    if [[ -n "$cert_path" && -f "$cert_path" ]]; then
+        export SSL_CERT_FILE="$cert_path"
+        export REQUESTS_CA_BUNDLE="$cert_path"
+        export CURL_CA_BUNDLE="$cert_path"
+        echo "✓ TLS cert bundle configured from certifi: $cert_path"
+    else
+        echo "⚠️  Could not resolve certifi certificate bundle path"
+    fi
+}
+
 # Create global virtual environment if it doesn't exist
 create_global_venv() {
     local venv_dir="$HOME/.local/venv"
@@ -342,8 +357,9 @@ create_global_venv() {
         echo "Installing common Python tools..."
         source "$venv_dir/bin/activate"
         pip install --upgrade pip
-        pip install uv
-        echo "✓ Installed uv (includes uvx) and upgraded pip"
+        pip install uv certifi
+        configure_python_cert_env
+        echo "✓ Installed uv/certifi and upgraded pip"
         deactivate
     else
         echo "Global virtual environment already exists at $venv_dir"
@@ -361,6 +377,13 @@ activate_global_venv() {
     
     echo "Activating global virtual environment..."
     source "$venv_dir/bin/activate"
+
+    # Ensure certifi is available and export TLS cert env vars.
+    if ! python -c "import certifi" 2>/dev/null; then
+        pip install certifi >/dev/null 2>&1 || true
+    fi
+    configure_python_cert_env
+
     echo "✓ Global virtual environment activated"
     echo "You can now use uv/uvx and other Python tools"
 }

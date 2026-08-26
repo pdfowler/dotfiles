@@ -65,6 +65,11 @@ install_packages() {
             echo -e "${YELLOW}Installing setuptools in global venv...${NC}"
             "$HOME/.local/venv/bin/pip" install setuptools
         fi
+        # Ensure certifi is available so Python HTTPS has a known CA bundle
+        if ! "$HOME/.local/venv/bin/python" -c "import certifi" 2>/dev/null; then
+            echo -e "${YELLOW}Installing certifi in global venv...${NC}"
+            "$HOME/.local/venv/bin/pip" install certifi
+        fi
     else
         echo -e "${YELLOW}Warning: aliases.sh not found, skipping global venv setup${NC}"
     fi
