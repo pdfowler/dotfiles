@@ -87,3 +87,9 @@ bindkey '^[[1;5D' backward-word
 [[ -f ~/.config/shell/local.sh ]] && source ~/.config/shell/local.sh
 
 # pnpm config is managed in ~/.config/shell/paths.sh
+
+# On-demand sleep prevention helpers.
+alias stayawake1='caffeinate -dimsu -t 3600'
+alias stayawake3='caffeinate -dimsu -t 10800'
+alias stayawake6='caffeinate -dimsu -t 21600'
+alias stayawake='caffeinate -dimsu'
