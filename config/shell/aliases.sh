@@ -626,6 +626,76 @@ _gt_build_local() {
     _gt_check_local || { echo "Warning: Build completed but apps/cli/dist/src/index.js not found" >&2; return 1; }
 }
 
+# True (0) if any CLI source file is newer than the built entrypoint.
+# _gt_check_local only tests that dist exists, so without this a stale build is
+# used indefinitely while you edit charcoal source.
+_gt_dist_stale() {
+    local dir="$1"
+    local bin="$dir/apps/cli/dist/src/index.js"
+    [[ -f "$bin" ]] || return 1
+    local newer
+    newer=$(find "$dir/apps/cli/src" "$dir/apps/cli/package.json" "$dir/apps/cli/tsconfig.json" \
+        -newer "$bin" -print -quit 2>/dev/null)
+    [[ -n "$newer" ]]
+}
+
+# Human-readable build timestamp of the CLI entrypoint (BSD stat, GNU fallback).
+_gt_build_date() {
+    local bin="$1"
+    [[ -f "$bin" ]] || return 1
+    stat -f '%Sm' -t '%Y-%m-%d %H:%M:%S' "$bin" 2>/dev/null \
+        || stat -c '%y' "$bin" 2>/dev/null | cut -d. -f1
+}
+
+# Rebuild the CLI when source has changed. If the rebuild fails (e.g. WIP source
+# does not compile) we warn and fall through to the existing build so gt stays usable.
+_gt_rebuild_if_stale() {
+    local dir="$1"
+    [[ -n "${GT_SKIP_STALE_CHECK:-}" ]] && return 0
+    _gt_dist_stale "$dir" || return 0
+    echo "gt: charcoal source is newer than the build; rebuilding..." >&2
+    if ( _gt_with_yarn true && cd "$dir/apps/cli" && yarn build ) >&2; then
+        return 0
+    fi
+    echo "gt: rebuild failed; continuing with the previous build (set GT_SKIP_STALE_CHECK=1 to silence)" >&2
+    return 0
+}
+
+# Explicit rebuild: `gt build` / `gt rebuild` [--clean]
+# --clean also removes dist/ and re-runs `yarn install` (use after switching
+# branches, changing dependencies, or when an incremental build looks wrong).
+_gt_force_rebuild() {
+    local dir clean=0 arg
+    dir=$(_gt_local_dir)
+    [[ -n "$dir" ]] || { echo "gt: no local charcoal source configured" >&2; return 1; }
+    [[ -d "$dir" ]] || { echo "gt: local charcoal repo not found at $dir" >&2; return 1; }
+
+    for arg in "$@"; do
+        case "$arg" in
+            --clean|--full) clean=1 ;;
+            -h|--help)
+                echo "usage: gt rebuild [--clean]"
+                echo "  (default)  yarn build in apps/cli"
+                echo "  --clean    remove dist/, yarn install, then build"
+                return 0
+                ;;
+            *) echo "gt rebuild: unknown option '$arg' (try --clean)" >&2; return 1 ;;
+        esac
+    done
+
+    _gt_with_yarn true || { echo "gt: yarn not found (install yarn or ensure nvm/node is loaded)" >&2; return 1; }
+
+    echo "Rebuilding charcoal at $dir..." >&2
+    if (( clean )); then
+        rm -rf "$dir/apps/cli/dist"
+        ( _gt_with_yarn true && cd "$dir" && yarn install ) || { echo "gt: yarn install failed" >&2; return 1; }
+    fi
+    ( _gt_with_yarn true && cd "$dir/apps/cli" && yarn build ) || { echo "gt: build failed" >&2; return 1; }
+
+    _gt_check_local || { echo "gt: build completed but apps/cli/dist/src/index.js not found" >&2; return 1; }
+    echo "gt: rebuilt ($(_gt_build_date "$dir/apps/cli/dist/src/index.js"))" >&2
+}
+
 # Diagnostic: which gt is used and how to switch (gt which).
 _gt_which() {
     local dir path_gt
@@ -643,8 +713,21 @@ _gt_which() {
     if [[ -d "$dir" ]]; then
         echo "  Dir exists: yes"
         if _gt_check_local; then
-            echo "  Built: yes"
-            echo "  Binary: $dir/apps/cli/dist/src/index.js"
+            local bin="$dir/apps/cli/dist/src/index.js"
+            local built_at
+            built_at=$(_gt_build_date "$bin")
+            if _gt_dist_stale "$dir"; then
+                echo "  Built: ${built_at:-unknown} — STALE (source is newer; gt will rebuild on next run)"
+            else
+                echo "  Built: ${built_at:-unknown} (up to date)"
+            fi
+            local src_rev
+            src_rev=$(git -C "$dir" log -1 --format='%h %s' 2>/dev/null)
+            [[ -n "$src_rev" ]] && echo "  Source: $(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null) @ $src_rev"
+            if [[ -n "$(git -C "$dir" status --porcelain 2>/dev/null)" ]]; then
+                echo "  Working tree: dirty (uncommitted local changes)"
+            fi
+            echo "  Binary: $bin"
         else
             echo "  Built: no (run gt to trigger build, or: cd $dir && yarn install && cd apps/cli && yarn build)"
         fi
@@ -666,6 +749,11 @@ _gt_which() {
     echo "  Use another local charcoal repo:  export GT_SOURCE=\$HOME/Dev/charcoal"
     echo "  Override default local repo:      export LOCAL_GT_SOURCE=\$HOME/Dev/charcoal"
     echo ""
+    echo "Build:"
+    echo "  Rebuild after source changes:     gt rebuild"
+    echo "  Clean rebuild (install + build):  gt rebuild --clean"
+    echo "  Skip the automatic stale check:   export GT_SKIP_STALE_CHECK=1"
+    echo ""
     echo "Set GT_SOURCE in ~/.config/shell/private.sh for persistence (machine-specific)."
 }
 
@@ -673,6 +761,10 @@ _gt_which() {
 gt() {
     if [[ "$1" == "which" ]]; then
         _gt_which
+        return
+    fi
+    if [[ "$1" == "rebuild" || "$1" == "build" ]]; then
+        _gt_force_rebuild "${@:2}"
         return
     fi
     if [[ "$1" == "stack" && "$2" == "sync" ]]; then
@@ -690,6 +782,7 @@ gt() {
     dir=$(_gt_local_dir)
     if [[ -n "$dir" ]]; then
         if _gt_check_local || _gt_build_local; then
+            _gt_rebuild_if_stale "$dir"
             local binary_path=$(_gt_get_local_binary)
             if [[ -n "$binary_path" ]]; then
                 if [[ "$binary_path" == *.js ]]; then

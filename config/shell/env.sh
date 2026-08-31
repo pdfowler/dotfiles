@@ -71,8 +71,11 @@ export NX_PARALLEL=10
 export DOTFILES_ROOT="${DOTFILES_ROOT:-$HOME/Development/dotfiles}"
 
 ## GT (Graphite/Charcoal CLI) Source
-# Unset or "CHARCOAL" = use brew-installed gt (default).
+# gt always runs from local charcoal source; Homebrew gt is never used (the
+# brew() wrapper in aliases.sh refuses to install it).
+# Unset, "CHARCOAL", or "LOCAL" = use $LOCAL_GT_SOURCE, defaulting to $HOME/Development/charcoal.
 # Set to a path = use that local charcoal repo (e.g. in private.sh: export GT_SOURCE="$HOME/Dev/charcoal").
+# Run `gt which` to see the resolved source, build state, and how to switch.
 
 # BASH_ENV: when non-interactive bash runs, it sources this file (bash's equivalent to zshenv)
 export BASH_ENV="$HOME/.config/shell/bash_env"
