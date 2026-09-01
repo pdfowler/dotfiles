@@ -186,8 +186,87 @@ find_local_branch() {
 }
 
 # Get list of branch names in current stack (one per line, excluding main)
+#
+# Prefers `gt log --plain`, which emits one bare branch name per line with no
+# glyphs, color, or status suffixes -- nothing to parse, and no locale
+# assumptions. Falls back to scraping the decorated tree for a gt that predates
+# that flag.
 get_stack_branches() {
-    gt log --stack --quiet 2>/dev/null | grep -E "[[:space:]]*◯|[[:space:]]*◉" | sed 's/^[[:space:]]*[◯◉][[:space:]]*//' | sed 's/^[[:space:]]*│[[:space:]]*[◯◉][[:space:]]*//' | sed 's/[[:space:]]*│.*$//' | sed 's/[[:space:]]*(current).*$//' | sed 's/[[:space:]]*(needs restack).*$//' | sed 's/[[:space:]]*$//' | grep -v "^main$" || echo ""
+    local plain_output
+    if plain_output=$(gt log --stack --plain --quiet 2>/dev/null); then
+        printf '%s\n' "$plain_output" | grep -v "^main$" || true
+        return
+    fi
+
+    # Fallback: scrape the decorated output.
+    #
+    # Use ERE alternation (◯|◉), NOT a bracket expression [◯◉]. Both glyphs are
+    # 3-byte UTF-8 (U+25EF = E2 97 AF, U+25C9 = E2 97 89). Outside a UTF-8
+    # locale sed matches bracket expressions byte-wise, so [◯◉] degenerates to
+    # the byte set {E2,97,AF,89} and strips exactly one byte, orphaning the
+    # other two. That corrupts every branch name, and the orphaned bytes also
+    # defeat the ^ anchor in the trailing `grep -v "^main$"`, so main survives a
+    # filter meant to remove it. Alternation matches each glyph whole.
+    gt log --stack --quiet 2>/dev/null \
+        | grep -E "[[:space:]]*(◯|◉)" \
+        | sed -E 's/^[[:space:]]*(◯|◉)[[:space:]]*//' \
+        | sed -E 's/^[[:space:]]*│[[:space:]]*(◯|◉)[[:space:]]*//' \
+        | sed 's/[[:space:]]*│.*$//' \
+        | sed 's/[[:space:]]*(current).*$//' \
+        | sed 's/[[:space:]]*(needs restack).*$//' \
+        | sed 's/[[:space:]]*$//' \
+        | grep -v "^main$" || echo ""
+}
+
+# Fail loudly when the stack list could not have come from a real stack.
+#
+# A corrupted parse and a genuinely clean stack used to be indistinguishable:
+# every branch name was mojibake, every branch was "not found locally", and the
+# step reported success while leaving a squash-merged branch alive. These
+# invariants make that state impossible to mistake for "nothing to do".
+assert_stack_parse_integrity() {
+    local stack_branches="$1"
+    local current
+    current=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "HEAD")
+
+    # A detached HEAD or main itself is legitimately absent from the list,
+    # because get_stack_branches filters main out.
+    if [[ "$current" == "HEAD" || "$current" == "main" ]]; then
+        return 0
+    fi
+
+    # The current branch is always a member of its own stack.
+    if ! grep -qxF "$current" <<< "$stack_branches"; then
+        log_error "Parsed stack does not contain the current branch ($current)."
+        log_error "This indicates gt log output could not be parsed, not an empty stack."
+        return 1
+    fi
+
+    # main can never legitimately survive the filter; if it did, the filter failed.
+    if grep -qxF "main" <<< "$stack_branches"; then
+        log_error "Parsed stack still contains 'main' after it was filtered out."
+        log_error "This indicates gt log output could not be parsed."
+        return 1
+    fi
+
+    # If not one name resolves to a real ref, that is a parse failure rather
+    # than an observation about repository state.
+    local resolved=0 branch_name
+    while IFS= read -r branch_name; do
+        [[ -z "$branch_name" ]] && continue
+        if git show-ref --verify --quiet "refs/heads/$branch_name"; then
+            resolved=1
+            break
+        fi
+    done <<< "$stack_branches"
+
+    if [[ $resolved -eq 0 ]]; then
+        log_error "No parsed branch name resolves to a local ref."
+        log_error "This indicates gt log output could not be parsed."
+        return 1
+    fi
+
+    return 0
 }
 
 # Get one other branch in the same stack we can switch to (excluding current and main).
@@ -390,12 +469,25 @@ cleanup_identical_branches() {
     # Get all branches in current stack (use --stack to scope to current stack only)
     local stack_branches
     stack_branches=$(get_stack_branches)
-    
+
     if [ -z "$stack_branches" ]; then
-        log_info "No branches found in stack to check"
-        return 0
+        # An empty list is only believable when the current branch is one that
+        # get_stack_branches legitimately omits. Otherwise the parse failed.
+        local current_branch
+        current_branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "HEAD")
+        if [[ "$current_branch" == "HEAD" || "$current_branch" == "main" ]]; then
+            log_info "No branches found in stack to check"
+            return 0
+        fi
+        log_error "Stack list is empty while on branch $current_branch."
+        log_error "This indicates gt log output could not be parsed, not an empty stack."
+        return 1
     fi
-    
+
+    if ! assert_stack_parse_integrity "$stack_branches"; then
+        return 1
+    fi
+
     log_info "Found branches to check: $stack_branches"
     
     local removed_count=0
