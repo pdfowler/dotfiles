@@ -152,6 +152,12 @@ create_symlink "$DOTFILES_DIR/config/shell/bashrc" "$HOME/.bashrc"
 create_symlink "$DOTFILES_DIR/config/shell/bash_profile" "$HOME/.bash_profile"
 [[ -f "$DOTFILES_DIR/config/shell/zsh/.p10k.zsh" ]] && create_symlink "$DOTFILES_DIR/config/shell/zsh/.p10k.zsh" "$HOME/.p10k.zsh"
 
+# Shared coding-agent rules: Claude Code imports ~/.agents/AGENTS.md from ~/.claude/CLAUDE.md,
+# Codex reads ~/.codex/AGENTS.md, and Cursor gets a User Rule (config/agents/cursor-user-rule.md).
+mkdir -p "$HOME/.agents" "$HOME/.codex"
+create_symlink "$DOTFILES_DIR/config/agents/AGENTS.md" "$HOME/.agents/AGENTS.md"
+create_symlink "$HOME/.agents/AGENTS.md" "$HOME/.codex/AGENTS.md"
+
 # Optional: Create a private config file if it doesn't exist
 if [[ ! -f ~/.config/shell/private.sh ]]; then
     echo -e "${YELLOW}Creating private config file...${NC}"
