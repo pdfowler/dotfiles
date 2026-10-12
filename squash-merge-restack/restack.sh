@@ -882,8 +882,45 @@ main_cleanup() {
     log_success "Post-squash-merge cleanup completed successfully!"
 }
 
+# Print usage
+print_usage() {
+    cat <<'EOF_USAGE'
+Usage: gt stack sync [-h | --help]
+
+Post-squash-merge cleanup for the current stack. Finds branches in your stack
+whose PRs were squash-merged into main, squashes and rebases them onto their
+merge commits, removes branches now identical to main, and restacks the rest.
+
+Options:
+  -h, --help    Show this help and exit without changing anything.
+
+Run from a branch in a tracked stack. Any other argument is an error.
+EOF_USAGE
+}
+
+# Handle arguments before any git operation
+parse_args() {
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            -h|--help)
+                print_usage
+                exit 0
+                ;;
+        esac
+    done
+
+    if [ "$#" -gt 0 ]; then
+        echo "Unknown argument: $1" >&2
+        print_usage >&2
+        exit 2
+    fi
+}
+
 # Main execution
 main() {
+    parse_args "$@"
+
     log_info "Post-Squash-Merge Cleanup Script"
     log_info "================================="
     
