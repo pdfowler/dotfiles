@@ -80,6 +80,14 @@ source ~/.zshrc
 
 This setup installs `mosh` as part of the automated tooling bootstrap. For a VPN-only Moshi/Mosh walkthrough, see `MOSH_SETUP.md`.
 
+## OpenCode and local models
+
+The installer sets up OpenCode through Homebrew and links its global `AGENTS.md` to the shared agent rules. OpenCode also reads each project's rules. The executable and shared rules are portable; model downloads, provider credentials, default model, context size, and Ollama resource settings belong to each computer.
+
+Install Ollama and a suitable model separately on each machine. Run `ollama launch opencode` to choose a locally installed model, or configure `~/.config/opencode/opencode.json` on that machine for a default when launching `opencode` directly (including from Nodeterm). Ollama recommends a context window of at least 64k for OpenCode; configure it according to the machine's available memory. Credentials belong in OpenCode's local credential store, not this repository.
+
+See the [Ollama integration](https://docs.ollama.com/integrations/opencode) and [OpenCode configuration](https://opencode.ai/docs/config/) for current options.
+
 ## ✨ Features
 
 ### **Shell Loading Strategy**

@@ -158,6 +158,17 @@ mkdir -p "$HOME/.agents" "$HOME/.codex"
 create_symlink "$DOTFILES_DIR/config/agents/AGENTS.md" "$HOME/.agents/AGENTS.md"
 create_symlink "$HOME/.agents/AGENTS.md" "$HOME/.codex/AGENTS.md"
 
+# OpenCode uses the same global agent rules, while its model config stays local.
+mkdir -p "$HOME/.config/opencode"
+create_symlink "$HOME/.agents/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
+if ! command -v opencode >/dev/null 2>&1; then
+    if command -v brew >/dev/null 2>&1; then
+        brew install anomalyco/tap/opencode || record_error "OpenCode install failed"
+    else
+        record_error "Homebrew not found; install OpenCode manually"
+    fi
+fi
+
 # Optional: Create a private config file if it doesn't exist
 if [[ ! -f ~/.config/shell/private.sh ]]; then
     echo -e "${YELLOW}Creating private config file...${NC}"
