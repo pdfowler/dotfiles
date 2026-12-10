@@ -161,9 +161,14 @@ create_symlink "$HOME/.agents/AGENTS.md" "$HOME/.codex/AGENTS.md"
 # OpenCode uses the same global agent rules, while its model config stays local.
 mkdir -p "$HOME/.config/opencode"
 create_symlink "$HOME/.agents/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
-if ! command -v opencode >/dev/null 2>&1; then
+if command -v opencode >/dev/null 2>&1; then
+    opencode_version="$(opencode --version 2>/dev/null || true)"
+    if [[ ! "$opencode_version" =~ ([0-9]+)\. ]] || (( BASH_REMATCH[1] < 2 )); then
+        record_error "OpenCode v2 is required; remove the existing v1 installation, then re-run install.sh"
+    fi
+else
     if command -v brew >/dev/null 2>&1; then
-        brew install anomalyco/tap/opencode || record_error "OpenCode install failed"
+        brew install anomalyco/tap/opencode-v2 || record_error "OpenCode v2 install failed"
     else
         record_error "Homebrew not found; install OpenCode manually"
     fi
