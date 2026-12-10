@@ -94,6 +94,11 @@ if [[ -n "${PNPM_HOME:-}" ]]; then
         *":$PNPM_HOME:"*) ;;
         *) export PATH="$PNPM_HOME:$PATH" ;;
     esac
+    # pnpm 11 installs global binaries under $PNPM_HOME/bin.
+    case ":$PATH:" in
+        *":$PNPM_HOME/bin:"*) ;;
+        *) export PATH="$PNPM_HOME/bin:$PATH" ;;
+    esac
 fi
 
 # Node.js and NVM setup (following Shiftsmart best practices)
