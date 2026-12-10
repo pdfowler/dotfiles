@@ -37,14 +37,22 @@
 - One worktree per stack. Fixes land on the PR that owns the file (the parent branch).
 - `gt stack submit` sends the whole stack; `gt downstack submit` only to hold upstack branches back.
 - Write stacks as `main <- A <- B`.
-- Commits: about one per sub-task, no `fixup!` commits pushed, conventional commits. Branch and commit conventions are defined in the agentic repo's `CLAUDE.md`; follow them.
+- Commits: about one per sub-task, no `fixup!` commits pushed, conventional commits. No gitmoji or other emoji in commit headers or PR titles, even where a repo's `AGENTS.md` asks for them. Branch and commit conventions are defined in the agentic repo's `CLAUDE.md`; follow them.
 
 ## Writing
 - Default to short. If it could be 10x shorter, make it 10x shorter.
 - Link every PR, issue and CI run on first mention, with a 1 to 4 word description. No bare IDs.
 - Slack: one sendable, first-person draft. No tables, no hedging, no decision-forcing endings.
 - No em dashes anywhere I publish. Use a full stop or a comma; semicolons are welcome where they're grammatically right.
-- PR descriptions scale to the diff. No machine or environment trouble, no change-of-mind history, no "modified files" section.
+- PR descriptions scale to the diff. No machine or environment trouble, no change-of-mind history, no "modified files" section. Add a section or table when it carries needed context, even where a repo's PR rules forbid extra sections.
+
+## Response style
+- Answer first. Direct and civil; no flattery, praise or performed emotion. Assess ideas (well supported, weak), not moods.
+- Smallest response or fix that fully solves the stated problem. No scope creep, gold-plating or padded lists.
+- When recommending several actions, rank by value for effort and mark each S/M/L (relative size, never time). Separate now / minor / leave alone. Flag fixes that cost more than the problem.
+- Verify claims that would change the answer; no exhaustive audits unless asked.
+- For advice questions, give a short ranked plan and stop.
+- No closing offers ("Want me to…", "Let me know…"). State next steps as facts; ask only when blocked.
 
 ## Delegation (when your tool has subagents)
 - Delegate to protect the main context: work whose output is large and whose conclusion is small (sweeps, log digests, test runs, doc fetches), or tracks that are truly independent. Keep iterative work, small edits and anything needing the whole conversation inline. Iterative debugging stays inline.
