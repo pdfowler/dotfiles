@@ -6,19 +6,56 @@ export EDITOR="vi"
 export VISUAL="cursor"
 
 # Automated context detection and configuration
-# This section optimizes shell behavior for CI, GitHub Actions, and Cursor Agent contexts
-if [[ -n "${CI:-}" ]] || [[ -n "${GITHUB_ACTIONS:-}" ]] || [[ -n "${CURSOR_AGENT:-}" ]]; then
-    # Automated context: disable oh-my-zsh for performance and reliability
+# Detects CI, GitHub Actions, and coding-agent contexts (Cursor Agent, Claude
+# Code, and anything else exporting AI_AGENT).
+#
+# Claude Code builds a "shell snapshot" by sourcing ~/.zshrc once per session and
+# replaying it on every tool call, so anything loaded here is paid for repeatedly.
+# CLAUDECODE/CLAUDE_CODE_ENTRYPOINT are exported by the Claude Code process and
+# inherited by that snapshot shell.
+#
+# DOTFILES_AGENT_CONTEXT records only that such markers are present. Every
+# behavioral switch keys off dotfiles_is_agent_shell() instead, so an actual
+# interactive shell that merely inherits the markers -- the Claude desktop app's
+# terminal panel, or `zsh -i` inside an agent session -- keeps the full setup.
+if [[ -n "${CI:-}" ]] || [[ -n "${GITHUB_ACTIONS:-}" ]] || [[ -n "${CURSOR_AGENT:-}" ]] \
+   || [[ -n "${CLAUDECODE:-}" ]] || [[ -n "${CLAUDE_CODE_ENTRYPOINT:-}" ]] || [[ -n "${AI_AGENT:-}" ]]; then
+    export DOTFILES_AGENT_CONTEXT=1
+fi
+
+# True only for shells an agent/CI is driving non-interactively -- the ones where
+# every sourced line costs tool-call latency and every alias is a surprise.
+# DOTFILES_FORCE_INTERACTIVE=1 opts out entirely.
+dotfiles_is_agent_shell() {
+    [[ -n "${DOTFILES_FORCE_INTERACTIVE:-}" ]] && return 1
+    [[ -n "${DOTFILES_AGENT_CONTEXT:-}" ]] || return 1
+    if [[ -n "${ZSH_VERSION:-}" ]]; then
+        [[ -o interactive ]] && return 1
+    elif [[ -n "${BASH_VERSION:-}" ]]; then
+        [[ $- == *i* ]] && return 1
+    fi
+    return 0
+}
+
+if dotfiles_is_agent_shell; then
+    # Disable oh-my-zsh for performance and reliability
     export DISABLE_OH_MY_ZSH=true
-    
+
     # Use non-interactive editor for automated contexts
     export EDITOR="cat"
     export GIT_EDITOR="cat"
     export GIT_SEQUENCE_EDITOR="sed -i '' 's/^pick/reword/'"
-    
+
     # Disable interactive features
     export DISABLE_AUTO_UPDATE=true
     export DISABLE_UPDATE_PROMPT=true
+
+    # gt (charcoal fork) must never kick off a yarn build mid-session: a plain
+    # `gt log` would otherwise block for minutes when apps/cli/src is newer than
+    # dist/. Agents get the existing build, or a clear error, never a build.
+    # Staleness is still *reported* on stderr, so a stale dist is never silent;
+    # set GT_SKIP_STALE_CHECK=1 to drop even that warning.
+    export GT_NO_AUTO_BUILD=1
 else
     # Interactive context: use normal configuration
     export GIT_EDITOR="${GIT_EDITOR:-vi}"
@@ -48,7 +85,7 @@ export PIP_REQUIRE_VIRTUALENV=true
 export PIP_DOWNLOAD_CACHE="$HOME/.pip/cache"
 
 # Git configuration
-export GIT_EDITOR="$EDITOR"
+export GIT_EDITOR="${GIT_EDITOR:-$EDITOR}"
 
 # Oh-my-zsh configuration
 # Set oh-my-zsh variables to prevent "parameter not set" errors when nounset is enabled

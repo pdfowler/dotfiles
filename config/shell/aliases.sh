@@ -7,25 +7,35 @@
 # Shell Path Overrides
 alias ssh='/usr/bin/ssh'
 
-# Basic aliases
-alias ll="ls -la" # long list
-alias la="ls -A"  # list all except . and ..
-alias lc="ls -CF"  # list in columns
-alias grep="grep --color=auto"
-alias fgrep="fgrep --color=auto"
-alias egrep="egrep --color=auto"
+ssh-add-key() {
+    "${DOTFILES_ROOT:-$HOME/Development/dotfiles}/config/shell/ssh-add-key" "$@"
+}
 
-# Editor shortcuts
-alias v="$EDITOR"
+# Human-convenience aliases. Skipped for agent/CI shells:
+#   - --color=auto injects ANSI escapes into output an agent has to parse
+#   - the rest are keystroke savers, and each one is dead weight in the
+#     snapshot Claude Code replays on every tool call
+if ! dotfiles_is_agent_shell; then
+    # Basic aliases
+    alias ll="ls -la" # long list
+    alias la="ls -A"  # list all except . and ..
+    alias lc="ls -CF"  # list in columns
+    alias grep="grep --color=auto"
+    alias fgrep="fgrep --color=auto"
+    alias egrep="egrep --color=auto"
 
-# Directory navigation
-alias ..="cd .."
-alias ...="cd ../.."
-alias ....="cd ../../.."
-alias ~="cd ~"
-alias -- -="cd -"
-alias root="cd \$(git rev-parse --show-toplevel 2>/dev/null || echo .)"
-alias ws="cd \$(git rev-parse --show-toplevel 2>/dev/null || echo .)"
+    # Editor shortcuts
+    alias v="$EDITOR"
+
+    # Directory navigation
+    alias ..="cd .."
+    alias ...="cd ../.."
+    alias ....="cd ../../.."
+    alias ~="cd ~"
+    alias -- -="cd -"
+    alias root="cd \$(git rev-parse --show-toplevel 2>/dev/null || echo .)"
+    alias ws="cd \$(git rev-parse --show-toplevel 2>/dev/null || echo .)"
+fi
 
 settings() {
   case "$SHELL" in
@@ -190,8 +200,13 @@ test_cd() {
     echo "Test complete!"
 }
 
-# Alias to use the custom cd function
-alias cd='custom_cd'
+# Alias to use the custom cd function.
+# Not for agent shells: overriding the cd builtin is a surprise an agent has to
+# work around, and the @shorthands only pay off with a human typing them.
+# custom_cd itself stays defined, so `custom_cd @monorepo` still works.
+if ! dotfiles_is_agent_shell; then
+    alias cd='custom_cd'
+fi
 # alias codex='custom_codex'
 
 # Local Codex via Ollama / OSS provider
@@ -619,6 +634,11 @@ _gt_build_local() {
     [[ -n "$dir" ]] || return 1
     [[ -d "$dir" ]] || { echo "Warning: Local charcoal repo not found at $dir" >&2; return 1; }
     _gt_check_local && return 0
+    if [[ -n "${GT_NO_AUTO_BUILD:-}" ]]; then
+        echo "gt: charcoal is not built at $dir and auto-build is off in this context." >&2
+        echo "gt: build it once in a normal terminal, then re-run: gt rebuild --clean" >&2
+        return 1
+    fi
     _gt_with_yarn true || { echo "Warning: yarn not found (install yarn or ensure nvm/node is loaded)" >&2; return 1; }
     [[ -f "$dir/yarn.lock" ]] || { echo "Warning: $dir/yarn.lock not found" >&2; return 1; }
     echo "Building local charcoal..." >&2
@@ -653,6 +673,13 @@ _gt_rebuild_if_stale() {
     local dir="$1"
     [[ -n "${GT_SKIP_STALE_CHECK:-}" ]] && return 0
     _gt_dist_stale "$dir" || return 0
+    # Agent/CI context: report the stale build but never block the caller on a
+    # multi-minute yarn build it did not ask for. `gt log` stays `gt log`.
+    if [[ -n "${GT_NO_AUTO_BUILD:-}" ]]; then
+        echo "gt: charcoal source is newer than the build at $dir; using the existing build." >&2
+        echo "gt: run 'gt rebuild' in a normal terminal to pick up the source changes." >&2
+        return 0
+    fi
     echo "gt: charcoal source is newer than the build; rebuilding..." >&2
     if ( _gt_with_yarn true && cd "$dir/apps/cli" && yarn build ) >&2; then
         return 0
@@ -826,6 +853,3 @@ network-diagnostics() {
 }
 alias network-check='network-diagnostics'
 alias check-dean='network-diagnostics dean 192.168.13.105'
-ssh-add-key() {
-    "${DOTFILES_ROOT:-$HOME/Development/dotfiles}/config/shell/ssh-add-key" "$@"
-}

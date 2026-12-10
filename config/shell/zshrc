@@ -4,7 +4,10 @@
 # Set DEBUG_SHELL_INIT=1 to enable debug output during shell initialization
 
 # Powerlevel10k instant prompt (must stay near top; see p10k docs)
-if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+# Skipped for agent/CI shells: they have no prompt to draw, and gitstatus fails
+# noisily there, polluting every captured command's stderr.
+if ! dotfiles_is_agent_shell \
+   && [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
 
@@ -25,7 +28,8 @@ if [[ -z "$DISABLE_OH_MY_ZSH" ]] && [[ -f "$ZSH/oh-my-zsh.sh" ]]; then
 fi
 
 # Apply Powerlevel10k config from dotfiles (same on every machine)
-if [[ -f "${DOTFILES_ROOT:-$HOME/Development/dotfiles}/config/shell/zsh/.p10k.zsh" ]]; then
+if ! dotfiles_is_agent_shell \
+   && [[ -f "${DOTFILES_ROOT:-$HOME/Development/dotfiles}/config/shell/zsh/.p10k.zsh" ]]; then
   source "${DOTFILES_ROOT:-$HOME/Development/dotfiles}/config/shell/zsh/.p10k.zsh"
 fi
 
@@ -33,8 +37,11 @@ fi
 
 # Source modular configuration files
 # env.sh, paths.sh, aliases.sh are loaded by .zshenv (all zsh invocations)
-# Software.sh is interactive-only (install helpers, completions, etc.)
-[[ -f ~/.config/shell/software.sh ]] && source ~/.config/shell/software.sh
+# software.sh is interactive-only (install helpers, completions, etc.): ~33KB and
+# ~300 functions that an agent never calls but pays to re-source every tool call.
+if ! dotfiles_is_agent_shell; then
+    [[ -f ~/.config/shell/software.sh ]] && source ~/.config/shell/software.sh
+fi
 
 # Zsh-specific configurations
 # History configuration
@@ -54,7 +61,8 @@ setopt COMPLETE_IN_WORD
 setopt ALWAYS_TO_END
 
 # kubectl completion for zsh (requires compdef from OMZ/compinit)
-if command -v kubectl &> /dev/null && (( $+functions[compdef] )); then
+# Completions are useless without a human at the keyboard, and this shells out.
+if ! dotfiles_is_agent_shell && command -v kubectl &> /dev/null && (( $+functions[compdef] )); then
     source <(kubectl completion zsh)
 fi
 
@@ -93,3 +101,6 @@ alias stayawake1='caffeinate -dimsu -t 3600'
 alias stayawake3='caffeinate -dimsu -t 10800'
 alias stayawake6='caffeinate -dimsu -t 21600'
 alias stayawake='caffeinate -dimsu'
+
+# MongoDB credentials (moved out of private.sh; also sourced there for non-interactive shells)
+[[ -f "$HOME/.secrets/mongo.env" ]] && source "$HOME/.secrets/mongo.env"
