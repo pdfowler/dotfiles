@@ -82,7 +82,7 @@ This setup installs `mosh` as part of the automated tooling bootstrap. For a VPN
 
 ## OpenCode and local models
 
-The installer sets up OpenCode v2 through Homebrew and links its global `AGENTS.md` to the shared agent rules. If v1 is already installed, remove it before rerunning the installer. OpenCode also reads each project's rules. The executable and shared rules are portable; model downloads, provider credentials, default model, context size, and Ollama resource settings belong to each computer.
+The installer links OpenCode's global `AGENTS.md` to the shared agent rules. It updates installed Claude Code, Codex, and OpenCode CLIs, and prompts before installing any that are missing. OpenCode is updated to v2. OpenCode also reads each project's rules. The executable and shared rules are portable; model downloads, provider credentials, default model, context size, and Ollama resource settings belong to each computer.
 
 Install Ollama and a suitable model separately on each machine. Run `ollama launch opencode` to choose a locally installed model, or configure `~/.config/opencode/opencode.json` on that machine for a default when launching `opencode` directly (including from Nodeterm). Ollama recommends a context window of at least 64k for OpenCode; configure it according to the machine's available memory. Credentials belong in OpenCode's local credential store, not this repository.
 

@@ -42,6 +42,86 @@ print_error_summary() {
     return 0
 }
 
+prompt_to_install_cli() {
+    local cli_name="$1"
+    local answer
+
+    if [[ ! -t 0 ]]; then
+        echo "Skipping optional ${cli_name} install in a non-interactive run."
+        return 1
+    fi
+
+    read -r -p "${cli_name} CLI is not installed. Install it? [y/N] " answer || return 1
+    [[ "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]
+}
+
+manage_claude_cli() {
+    if command -v claude >/dev/null 2>&1; then
+        echo -e "${YELLOW}Updating Claude Code CLI...${NC}"
+        local claude_cask=""
+        if command -v brew >/dev/null 2>&1; then
+            if brew list --cask claude-code >/dev/null 2>&1; then
+                claude_cask="claude-code"
+            elif brew list --cask claude-code@latest >/dev/null 2>&1; then
+                claude_cask="claude-code@latest"
+            fi
+        fi
+
+        if [[ -n "$claude_cask" ]]; then
+            brew upgrade --cask "$claude_cask" || record_error "Claude Code CLI update failed"
+        elif command -v npm >/dev/null 2>&1 && npm list -g --depth=0 @anthropic-ai/claude-code >/dev/null 2>&1; then
+            npm install -g @anthropic-ai/claude-code@latest || record_error "Claude Code CLI update failed"
+        else
+            claude update || record_error "Claude Code CLI update failed"
+        fi
+    elif prompt_to_install_cli "Claude Code"; then
+        if ! curl -fsSL https://claude.ai/install.sh | bash; then
+            record_error "Claude Code CLI install failed"
+        fi
+    else
+        echo "Skipped optional Claude Code CLI install."
+    fi
+}
+
+manage_codex_cli() {
+    if command -v codex >/dev/null 2>&1; then
+        echo -e "${YELLOW}Updating Codex CLI...${NC}"
+        if command -v brew >/dev/null 2>&1 && brew list --cask codex >/dev/null 2>&1; then
+            brew upgrade --cask codex || record_error "Codex CLI update failed"
+        elif command -v npm >/dev/null 2>&1 && npm list -g --depth=0 @openai/codex >/dev/null 2>&1; then
+            npm install -g @openai/codex@latest || record_error "Codex CLI update failed"
+        else
+            codex update || record_error "Codex CLI update failed"
+        fi
+    elif prompt_to_install_cli "Codex"; then
+        if ! curl -fsSL https://chatgpt.com/codex/install.sh | sh; then
+            record_error "Codex CLI install failed"
+        fi
+    else
+        echo "Skipped optional Codex CLI install."
+    fi
+}
+
+manage_opencode_cli() {
+    if command -v opencode >/dev/null 2>&1; then
+        echo -e "${YELLOW}Updating OpenCode to v2...${NC}"
+        opencode upgrade --major || record_error "OpenCode CLI update failed"
+    elif prompt_to_install_cli "OpenCode"; then
+        if ! curl -fsSL https://opencode.ai/v2/install | bash; then
+            record_error "OpenCode CLI install failed"
+        fi
+    else
+        echo "Skipped optional OpenCode CLI install."
+    fi
+}
+
+manage_agent_clis() {
+    echo -e "${YELLOW}Managing optional coding-agent CLIs...${NC}"
+    manage_claude_cli
+    manage_codex_cli
+    manage_opencode_cli
+}
+
 # Create necessary directories
 echo -e "${YELLOW}Creating directories...${NC}"
 mkdir -p ~/.config/shell/zsh
@@ -67,29 +147,6 @@ create_symlink() {
 
 install_packages() {
     echo -e "${YELLOW}Installing packages...${NC}"
-    local log_dir="$DOTFILES_DIR/logs"
-    mkdir -p "$log_dir"
-    local has_cursor_cli=""
-    if command -v cursor-agent >/dev/null 2>&1; then
-        has_cursor_cli="$(which cursor-agent)"
-    fi
-
-    if [[ ! $has_cursor_cli ]]; then
-        echo -e "${YELLOW}Installing cursor-agent...${NC}"
-        local cursor_install_log="$log_dir/cursor-agent-install.log"
-        if ! curl https://cursor.com/install -fsS | bash >"$cursor_install_log" 2>&1; then
-            record_error "cursor-agent install failed (see $cursor_install_log)"
-            tail -n 60 "$cursor_install_log" || true
-        fi
-    else 
-        echo -e "${YELLOW}Updating cursor-agent...${NC}"
-        local cursor_update_log="$log_dir/cursor-agent-update.log"
-        if ! cursor-agent update >"$cursor_update_log" 2>&1; then
-            record_error "cursor-agent update failed (see $cursor_update_log)"
-            tail -n 60 "$cursor_update_log" || true
-        fi
-    fi
-
     # Set up global virtual environment first (avoids PEP 668 / externally-managed system Python)
     echo -e "${YELLOW}Setting up global virtual environment...${NC}"
     if [[ -f "$DOTFILES_DIR/config/shell/aliases.sh" ]]; then
@@ -161,18 +218,6 @@ create_symlink "$HOME/.agents/AGENTS.md" "$HOME/.codex/AGENTS.md"
 # OpenCode uses the same global agent rules, while its model config stays local.
 mkdir -p "$HOME/.config/opencode"
 create_symlink "$HOME/.agents/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
-if command -v opencode >/dev/null 2>&1; then
-    opencode_version="$(opencode --version 2>/dev/null || true)"
-    if [[ ! "$opencode_version" =~ ([0-9]+)\. ]] || (( BASH_REMATCH[1] < 2 )); then
-        record_error "OpenCode v2 is required; remove the existing v1 installation, then re-run install.sh"
-    fi
-else
-    if command -v brew >/dev/null 2>&1; then
-        brew install anomalyco/tap/opencode-v2 || record_error "OpenCode v2 install failed"
-    else
-        record_error "Homebrew not found; install OpenCode manually"
-    fi
-fi
 
 # Optional: Create a private config file if it doesn't exist
 if [[ ! -f ~/.config/shell/private.sh ]]; then
@@ -202,6 +247,7 @@ EOF
 fi
 
 install_packages
+manage_agent_clis
 
 # Setup git aliases
 echo -e "${YELLOW}Setting up git aliases...${NC}"
