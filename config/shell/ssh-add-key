@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    echo "Usage: ssh-add-key <host> [public-key-file]" >&2
+    echo "Example: ssh-add-key brock.pdfowler.net ~/.ssh/id_ed25519_pdf_net.pub" >&2
+}
+
+if [[ $# -lt 1 || $# -gt 2 ]]; then
+    usage
+    exit 2
+fi
+
+host="$1"
+public_key="${2:-$HOME/.ssh/id_ed25519.pub}"
+
+if [[ ! -r "$public_key" ]]; then
+    echo "Public key not found or unreadable: $public_key" >&2
+    if compgen -G "$HOME/.ssh/*.pub" >/dev/null; then
+        echo "Available public keys:" >&2
+        find "$HOME/.ssh" -maxdepth 1 -type f -name '*.pub' -print >&2
+    fi
+    exit 1
+fi
+
+cat "$public_key" | ssh "$host" '
+    umask 077
+    mkdir -p ~/.ssh
+    chmod 700 ~/.ssh
+    touch ~/.ssh/authorized_keys
+    chmod 600 ~/.ssh/authorized_keys
+    IFS= read -r key || exit 1
+    if grep -qxF "$key" ~/.ssh/authorized_keys; then
+        echo "Public key is already installed."
+    else
+        printf "%s\n" "$key" >> ~/.ssh/authorized_keys
+        echo "Public key installed."
+    fi
+'

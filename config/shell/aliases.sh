@@ -826,3 +826,6 @@ network-diagnostics() {
 }
 alias network-check='network-diagnostics'
 alias check-dean='network-diagnostics dean 192.168.13.105'
+ssh-add-key() {
+    "${DOTFILES_ROOT:-$HOME/Development/dotfiles}/config/shell/ssh-add-key" "$@"
+}
